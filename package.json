@@ -1,0 +1,21 @@
+{
+  "name": "esof401-notes-api",
+  "version": "1.0.0",
+  "description": "ESOF401 final project - a small Notes API packaged with Docker, deployed with GitHub Actions and observed with Prometheus, Grafana and Loki.",
+  "main": "src/server.js",
+  "scripts": {
+    "start": "node src/server.js",
+    "test": "node --test \"test/**/*.test.js\"",
+    "traffic": "node scripts/traffic.js"
+  },
+  "author": "Asim Selim (20222022366)",
+  "license": "MIT",
+  "engines": {
+    "node": ">=22"
+  },
+  "dependencies": {
+    "express": "^4.21.2",
+    "pino": "^9.6.0",
+    "prom-client": "^15.1.3"
+  }
+}

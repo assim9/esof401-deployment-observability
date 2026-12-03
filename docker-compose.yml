@@ -1,0 +1,21 @@
+# docker-compose.yml
+# Starts the application (and, in the next steps, the monitoring and logging tools) together.
+# Start:  docker compose up -d --build
+# Stop:   docker compose down
+
+name: esof401   # fixed project name, whatever the folder is called
+
+services:
+  app:
+    build: .                       # build the image from the Dockerfile in this folder
+    image: esof401-notes-api:local # name given to the built image
+    container_name: notes-api
+    ports:
+      - "3000:3000"                # <port on my Mac>:<port inside the container>
+    environment:
+      PORT: 3000
+      LOG_LEVEL: info
+      STUDENT_ID: "20222022366"
+      FAIL_RATE: ${FAIL_RATE:-0.05}  # 5% of GET /notes fail on purpose (for the demo)
+      SLOW_RATE: ${SLOW_RATE:-0.05}  # 5% of /notes requests are slow on purpose
+    restart: unless-stopped        # restart the app automatically if it crashes

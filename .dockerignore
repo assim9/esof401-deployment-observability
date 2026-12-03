@@ -1,0 +1,12 @@
+# Files Docker must NOT copy into the image (keeps it small and safe).
+node_modules
+npm-debug.log
+.git
+.github
+.env
+.DS_Store
+test
+scripts
+monitoring
+docs
+*.md
