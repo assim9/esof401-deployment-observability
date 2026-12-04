@@ -1,0 +1,93 @@
+# GitHub Actions pipeline: install -> test -> build Docker image -> smoke test -> push to GitHub Container Registry.
+# GitHub runs this file automatically on its own servers (runners).
+#
+# IMPORTANT: pushing the image to GHCR is PACKAGING and DISTRIBUTION, not deployment.
+# The image is stored in a registry (ghcr.io) so it can be downloaded and run later.
+# This pipeline does NOT start the application on any production server.
+
+name: CI/CD pipeline
+
+# When does the pipeline run?
+on:
+  push:
+    branches: [main]      # every push to the main branch
+  pull_request:
+    branches: [main]      # every pull request to main (install, test, build, smoke test - never push)
+  workflow_dispatch:      # a "Run workflow" button in the Actions tab
+
+# Least privilege: by default every job may only read the repository.
+# Only the "package" job below is given the extra permission it needs.
+permissions:
+  contents: read
+
+env:
+  IMAGE_NAME: ghcr.io/${{ github.repository }}   # ghcr.io/assim9/esof401-deployment-observability
+
+jobs:
+  # ---------- Stage 1 + 2: install and test ----------
+  build-and-test:
+    name: Build and test
+    runs-on: ubuntu-latest           # a fresh Linux machine for every run
+    steps:
+      - name: Check out the code
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm                 # reuse downloaded packages between runs
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run automated tests
+        run: npm test
+
+  # ---------- Stage 3: package (build image, smoke test, publish to GHCR) ----------
+  package:
+    name: Package Docker image
+    needs: build-and-test            # runs only if build-and-test succeeded
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read                 # read the repository code
+      packages: write                # needed only to push the image to ghcr.io
+    steps:
+      - name: Check out the code
+        uses: actions/checkout@v4
+
+      - name: Build the Docker image
+        run: docker build -t "$IMAGE_NAME:${{ github.sha }}" -t "$IMAGE_NAME:latest" .
+
+      - name: Smoke test - start the container and call /health
+        run: |
+          docker run -d --name smoke -p 3000:3000 "$IMAGE_NAME:${{ github.sha }}"
+          for _ in $(seq 1 15); do
+            if curl -fsS http://localhost:3000/health; then
+              echo ""
+              echo "Health check passed"
+              exit 0
+            fi
+            sleep 2
+          done
+          echo "Health check failed - container logs:"
+          docker logs smoke
+          exit 1
+
+      # Runs even if the smoke test failed, so the temporary container is always removed.
+      - name: Remove the smoke-test container
+        if: always()
+        run: docker rm -f smoke || true
+
+      # Publishing happens only for real pushes/manual runs on main - never for pull requests.
+      - name: Log in to GitHub Container Registry
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: echo "$GHCR_TOKEN" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+
+      - name: Push the image to the registry (packaging, not deployment)
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        run: |
+          docker push "$IMAGE_NAME:${{ github.sha }}"
+          docker push "$IMAGE_NAME:latest"
