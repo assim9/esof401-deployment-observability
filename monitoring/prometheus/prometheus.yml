@@ -1,0 +1,25 @@
+# Prometheus configuration.
+# Prometheus "scrapes" (reads) the /metrics endpoint of the app every few seconds
+# and stores the numbers as time series.
+
+global:
+  scrape_interval: 5s        # how often to read the metrics
+  evaluation_interval: 5s    # how often to check the alert rules
+
+# Alert rules are kept in a separate file.
+rule_files:
+  - /etc/prometheus/alerts.yml
+
+scrape_configs:
+  # Job 1: our Notes API.
+  - job_name: notes-api
+    metrics_path: /metrics
+    static_configs:
+      - targets: ["app:3000"]   # "app" = the service name in docker-compose.yml
+        labels:
+          student_id: "20222022366"
+
+  # Job 2: Prometheus also monitors itself.
+  - job_name: prometheus
+    static_configs:
+      - targets: ["localhost:9090"]

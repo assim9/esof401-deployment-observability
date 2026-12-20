@@ -1,0 +1,29 @@
+# Alert rules. Prometheus checks them every evaluation_interval.
+# An alert is "pending" when the condition is true, and "firing" when it stays true for the "for" time.
+
+groups:
+  - name: notes-api-alerts
+    rules:
+      # The app does not answer the scrape (container stopped or crashed).
+      - alert: NotesApiDown
+        expr: up{job="notes-api"} == 0
+        for: 30s
+        labels:
+          severity: critical
+        annotations:
+          summary: "Notes API is down"
+          description: "Prometheus could not scrape the Notes API for 30 seconds."
+
+      # More than 1% of all requests return a 5xx error.
+      - alert: HighErrorRate
+        expr: |
+          sum(rate(http_requests_total{job="notes-api", status_code=~"5.."}[1m]))
+            /
+          sum(rate(http_requests_total{job="notes-api"}[1m]))
+            > 0.01
+        for: 1m
+        labels:
+          severity: warning
+        annotations:
+          summary: "High 5xx error rate on the Notes API"
+          description: "More than 1% of requests failed with a server error during the last minute."

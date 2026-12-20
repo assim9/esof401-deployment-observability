@@ -1,5 +1,5 @@
 # docker-compose.yml
-# Starts the application (and, in the next steps, the monitoring and logging tools) together.
+# Starts the application, the monitoring tools (Prometheus, Grafana) and the logging tools (Loki, Alloy) together.
 # Start:  docker compose up -d --build
 # Stop:   docker compose down
 
@@ -18,4 +18,74 @@ services:
       STUDENT_ID: "20222022366"
       FAIL_RATE: ${FAIL_RATE:-0.05}  # 5% of GET /notes fail on purpose (for the demo)
       SLOW_RATE: ${SLOW_RATE:-0.05}  # 5% of /notes requests are slow on purpose
+    labels:
+      logging: loki                # Alloy collects the logs only of containers with this label
     restart: unless-stopped        # restart the app automatically if it crashes
+
+  prometheus:
+    image: prom/prometheus:v3.5.0
+    container_name: prometheus
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.retention.time=7d   # keep metrics for 7 days
+    volumes:
+      - ./monitoring/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./monitoring/prometheus/alerts.yml:/etc/prometheus/alerts.yml:ro
+      - prometheus-data:/prometheus        # metrics survive a restart
+    ports:
+      - "9090:9090"
+    depends_on:
+      - app
+    restart: unless-stopped
+
+  grafana:
+    image: grafana/grafana:12.0.0
+    container_name: grafana
+    environment:
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-admin}  # set it in a local .env file, never in Git
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /var/lib/grafana/dashboards/notes-api.json
+    volumes:
+      - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./monitoring/grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - grafana-data:/var/lib/grafana
+    ports:
+      - "3001:3000"                # Grafana on http://localhost:3001 (3000 is the app)
+    depends_on:
+      - prometheus
+      - loki
+    restart: unless-stopped
+
+  loki:
+    image: grafana/loki:3.5.0
+    container_name: loki
+    command: -config.file=/etc/loki/loki-config.yaml
+    volumes:
+      - ./monitoring/loki/loki-config.yaml:/etc/loki/loki-config.yaml:ro
+      - loki-data:/loki                    # logs survive a restart
+    ports:
+      - "3100:3100"
+    restart: unless-stopped
+
+  alloy:
+    image: grafana/alloy:v1.8.0
+    container_name: alloy
+    command:
+      - run
+      - --server.http.listen-addr=0.0.0.0:12345
+      - --storage.path=/var/lib/alloy/data
+      - /etc/alloy/config.alloy
+    volumes:
+      - ./monitoring/alloy/config.alloy:/etc/alloy/config.alloy:ro
+      - /var/run/docker.sock:/var/run/docker.sock:ro   # lets Alloy read the containers' logs
+    ports:
+      - "12345:12345"              # Alloy's own web page (pipeline view)
+    depends_on:
+      - loki
+    restart: unless-stopped
+
+# Named volumes: Docker keeps this data even when the containers are removed.
+volumes:
+  prometheus-data:
+  grafana-data:
+  loki-data:

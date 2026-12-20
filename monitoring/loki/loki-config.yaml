@@ -1,0 +1,40 @@
+# Grafana Loki configuration (single process, stores logs on the local disk).
+# Loki stores log lines and lets Grafana search them with LogQL.
+
+auth_enabled: false            # one user only, no login (fine for a local project)
+
+server:
+  http_listen_port: 3100       # Alloy pushes logs here, Grafana reads from here
+
+common:
+  instance_addr: 127.0.0.1
+  path_prefix: /loki
+  storage:
+    filesystem:                # keep the data in the container's /loki folder
+      chunks_directory: /loki/chunks
+      rules_directory: /loki/rules
+  replication_factor: 1        # one copy, because there is only one Loki
+  ring:
+    kvstore:
+      store: inmemory
+
+schema_config:
+  configs:
+    - from: 2024-01-01
+      store: tsdb              # index format recommended for Loki 3
+      object_store: filesystem
+      schema: v13
+      index:
+        prefix: index_
+        period: 24h            # one index file per day
+
+limits_config:
+  retention_period: 168h       # keep logs for 7 days
+
+compactor:
+  working_directory: /loki/compactor
+  retention_enabled: true      # really delete logs older than retention_period
+  delete_request_store: filesystem
+
+analytics:
+  reporting_enabled: false     # do not send usage statistics to Grafana Labs

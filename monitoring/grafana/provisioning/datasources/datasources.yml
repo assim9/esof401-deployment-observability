@@ -1,0 +1,19 @@
+# Grafana reads this file at start-up and adds the data sources automatically,
+# so nobody has to click "Add data source" by hand.
+apiVersion: 1
+
+datasources:
+  - name: Prometheus
+    uid: prometheus              # fixed id, used by the dashboard JSON
+    type: prometheus
+    access: proxy                # Grafana's server talks to Prometheus, not the browser
+    url: http://prometheus:9090  # "prometheus" = the service name in docker-compose.yml
+    isDefault: true
+    editable: false
+
+  - name: Loki
+    uid: loki                    # fixed id, used by the dashboard JSON
+    type: loki
+    access: proxy
+    url: http://loki:3100        # "loki" = the service name in docker-compose.yml
+    editable: false
